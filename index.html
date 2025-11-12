@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<title>Лабиринт без стен — адаптивный прототип</title>
+<style>
+  :root{
+    --bg1:#1a1130;
+    --bg2:#2a1f55;
+    --accent1:#ff44d9;
+    --accent2:#00d0ff;
+    --accent3:#ffb347;
+    --ok:#34d399;
+    --warn:#f59e0b;
+    --bad:#ef4444;
+    --muted:#9ca3af;
+    --radius: 24px;
+    --pad: clamp(12px, 2.2vw, 18px);
+    --headerH: 0px;
+    --footerH: 0px;
+  }
+  html,body{
+    margin:0; height:100%;
+    background: radial-gradient(1200px 800px at 70% 30%, rgba(255,180,90,0.25), transparent 60%),
+                radial-gradient(900px 700px at 20% 80%, rgba(0,208,255,0.18), transparent 60%),
+                linear-gradient(160deg,var(--bg1),var(--bg2));
+    color:#f7f7ff;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app{
+    position: relative;
+    width: min(1200px, 100%);
+    height: 100dvh;
+    margin: 0 auto;
+    overflow: hidden;
+    box-shadow: 0 10px 50px rgba(0,0,0,.35);
+    border-radius: var(--radius);
+  }
+  @media (max-width: 768px){
+    .app{ border-radius: 16px; }
+  }
+  header{
+    position: relative;
+    z-index: 5;
+    backdrop-filter: blur(8px);
+    background: linear-gradient(180deg, rgba(20,12,40,.85), rgba(20,12,40,.28));
+    padding: calc(env(safe-area-inset-top) + var(--pad)) var(--pad) var(--pad);
+    border-bottom:1px solid rgba(255,255,255,.08);
+  }
+  .row{display:flex; align-items:center; gap:12px; flex-wrap:wrap;}
+  .brand{font-weight:800; letter-spacing:.5px; font-size: clamp(16px, 2.2vw, 20px)}
+  .badge{display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px;
+         background:rgba(255,255,255,.08); font-size:12px; color:#e9e9ff; white-space:nowrap;}
+  .badge .dot{width:8px; height:8px; border-radius:50%}
+  .stepper{display:flex; gap:6px; margin-top:8px}
+  .step{height:6px; flex:1; border-radius:999px; background:rgba(255,255,255,.12); overflow:hidden; position:relative;}
+  .step.fill::after{content:""; position:absolute; inset:0; background:linear-gradient(90deg,var(--accent1),var(--accent2));}
+  .profile{margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:12px; color:#dbeafe}
+  @media (max-width: 600px){
+    .badge:nth-child(n+3){ display:none; }
+  }
+
+  .content{
+    position:absolute; left: var(--pad); right: var(--pad);
+    top: calc(var(--headerH) + 8px);
+    bottom: calc(var(--footerH) + 8px);
+    overflow:auto; padding-right:2px;
+  }
+  .h1{font-size: clamp(20px, 3vw, 26px); font-weight:800; letter-spacing:.3px; margin:6px 0 6px}
+  .hint{font-size: clamp(12px, 1.6vw, 13px); color:#d1d5db}
+
+  .cards{
+    display:grid; gap:14px; margin-top:12px;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+  }
+  @media (max-width: 1024px){
+    .cards{ grid-template-columns: repeat(2, minmax(0,1fr)); }
+  }
+  @media (max-width: 560px){
+    .cards{ grid-template-columns: 1fr; }
+  }
+
+  .card{
+    border-radius:16px; padding:16px; min-height:96px;
+    background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.1);
+    transition:.2s ease;
+    position:relative;
+    touch-action: manipulation;
+    user-select:none;
+  }
+  .card:hover{transform: translateY(-1px);}
+  .card[data-kind="CORE"] { border-color: rgba(52,211,153,.35); }
+  .card[data-kind="ЛИШНЕЕ"] { border-color: rgba(59,130,246,.25); }
+  .card[data-kind="ЛОВУШКА"] { border-color: rgba(239,68,68,.35); }
+  .tag{position:absolute; top:10px; right:10px; font-size:11px; padding:4px 8px; border-radius:999px; font-weight:700; letter-spacing:.3px}
+  .card[data-kind="CORE"] .tag{background:rgba(52,211,153,.15); color:#a7f3d0; border:1px solid rgba(52,211,153,.35);}
+  .card[data-kind="ЛИШНЕЕ"] .tag{background:rgba(59,130,246,.15); color:#bfdbfe; border:1px solid rgba(59,130,246,.35);}
+  .card[data-kind="ЛОВУШКА"] .tag{background:rgba(239,68,68,.15); color:#fecaca; border:1px solid rgba(239,68,68,.35);}
+  .card.selected{box-shadow: 0 0 0 2px white inset, 0 0 0 2px rgba(255,255,255,.3); background: rgba(255,255,255,.1);}
+  .card .title{font-size: clamp(15px, 2.1vw, 16px); font-weight:700; line-height:1.25; padding-right:64px}
+
+  .footer{
+    position:absolute; left:0; right:0; bottom:0;
+    min-height:56px;
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding: var(--pad);
+    padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+    backdrop-filter: blur(6px);
+    background: linear-gradient(0deg, rgba(20,12,40,.9), rgba(20,12,40,.3));
+    border-top:1px solid rgba(255,255,255,.08);
+  }
+  .btn{
+    background: linear-gradient(90deg,var(--accent1),var(--accent2));
+    color:#0b1020; font-weight:800; padding:12px 18px; border:none; border-radius:12px;
+    letter-spacing:.3px; box-shadow: 0 10px 20px rgba(0,208,255,.2);
+  }
+  .btn[disabled]{opacity:.5; filter:grayscale(30%);}
+  .pill{font-size:12px; color:#d1d5db}
+  .toast{position:absolute; top:90px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.4); padding:10px 14px; border-radius:999px; font-size:12px; display:none;}
+  .toast.show{display:block;}
+
+  .modal{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background: rgba(0,0,0,.5); z-index:50}
+  .modal.show{display:flex;}
+  .sheet{background:#121026; border:1px solid rgba(255,255,255,.1); border-radius:16px; width:min(720px,92%); padding:18px;}
+  .sheet h3{margin:0 0 10px; font-size: clamp(16px, 2vw, 18px)}
+  .why{display:grid; grid-template-columns: 1fr 1fr; gap:10px; font-size:14px; color:#e5e7eb}
+  @media (max-width: 560px){ .why{ grid-template-columns: 1fr; } }
+  .why div{background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); border-radius:10px; padding:10px}
+  .close{margin-top:12px; background:rgba(255,255,255,.12); color:#fff; padding:8px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.2)}
+
+  .grid2{display:grid; grid-template-columns: 1.3fr 1fr; gap:16px}
+  @media (max-width: 900px){ .grid2{ grid-template-columns: 1fr; } }
+  .box{background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); border-radius:16px; padding:14px}
+  .score{font-size:28px; font-weight:900; color:#a7f3d0}
+  .small{font-size:12px; color:#cbd5e1}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header id="hdr">
+    <div class="row">
+      <div class="brand">Лабиринт без стен · AEGEAN</div>
+      <span class="badge"><span class="dot" style="background:var(--accent1)"></span>Шаги 1→2→3</span>
+      <span class="badge"><span class="dot" style="background:var(--accent2)"></span>Жесты: тап / долгий тап / свайп</span>
+    </div>
+    <div class="stepper" id="stepper">
+      <div class="step fill"></div>
+      <div class="step"></div>
+      <div class="step"></div>
+    </div>
+    <div class="profile">
+      <span class="badge"><b>Кто</b> · м,62 · аденокарцинома</span>
+      <span class="badge"><b>Когда</b> · cT2bN2M0 · ECOG1 · DLCO 58%</span>
+      <span class="badge"><b>Что</b> · EGFR/ALK− · PD-L1 20%</span>
+    </div>
+  </header>
+
+  <div class="content" id="content"></div>
+
+  <div class="footer" id="ftr">
+    <div class="pill" id="hint">Выберите все пункты CORE. Долгий тап — «почему?».</div>
+    <button class="btn" id="nextBtn" disabled>Дальше →</button>
+  </div>
+
+  <div class="toast" id="toast">Свайпните влево, чтобы перейти дальше</div>
+
+  <div class="modal" id="modal">
+    <div class="sheet">
+      <h3 id="modalTitle">Почему это важно</h3>
+      <div class="why" id="whyBody"></div>
+      <button class="close" onclick="closeModal()">Понятно</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const state = { step:1, score:0, selections:{}, events:{A:null,B:null} };
+const steps = {
+  1:{
+    title:"Шаг 1 · Подготовка (неоэтап)",
+    hint:"Отметьте все CORE. Лишнее/ловушки снимают очки.",
+    kind:"multi",
+    minCore:3,
+    cards:[
+      {id:"restaging", title:"Рестейджинг перед вмешательством", kind:"CORE", why:["Подтверждение ответа на неоэтапе","Уточнение резектабельности","Верификация N-статуса"]},
+      {id:"window", title:"План окна между этапами (2–6 недель)", kind:"CORE", why:["Снижение рисков потери кандидата","Синхронизация служб","Контроль логистики и пациентов"]},
+      {id:"irAEplan", title:"План мониторинга iRAE", kind:"CORE", why:["Раннее выявление НЯ","Согласованный маршрут действий","Сохранение возможности адъювантной терапии"]},
+      {id:"pdl1dyn", title:"Измерить динамику PD-L1", kind:"ЛИШНЕЕ", why:["Не влияет на тактику в данном сценарии","Ресурсоёмко","Отвлекает от критичных шагов"]},
+      {id:"wes", title:"WES «ради интереса»", kind:"ЛИШНЕЕ", why:["Не меняет решение в кратком окне","Нет показаний в текущем профиле","Задерживает маршрут"]},
+      {id:"gcsf", title:"Первичный G‑CSF", kind:"ЛОВУШКА", why:["Не показан профилактически в данном режиме","Повышает стоимость без пользы","Может исказить оценку токсичности"]},
+    ],
+    event:{
+      id:"A",
+      title:"Событие A · Задержка логистики (+10 дней)",
+      text:"Как действуем?",
+      options:[
+        {id:"keep", label:"Скорректировать окно, стратегию сохраняем", delta: +10},
+        {id:"change", label:"Меняем план лечения", delta: -10},
+      ]
+    }
+  },
+  2:{
+    title:"Шаг 2 · Вмешательство (операция)",
+    hint:"Выберите один лучший вариант.",
+    kind:"single",
+    cards:[
+      {id:"lobectomy", title:"Лобэктомия + полная медиастинальная диссекция", kind:"CORE", why:["Соответствует стадии N2 при ответе на нео","Полная ЛД улучшает стадирование и местный контроль","Соответствует стандартам качества"]},
+      {id:"sampling", title:"Сэмплинг вместо диссекции", kind:"ЛОВУШКА", why:["Недостаточное стадирование","Риск недолечения","Ниже онкологический контроль"]},
+      {id:"sublobar", title:"Сублиобарная при N2", kind:"ЛОВУШКА", why:["Неадекватный объём при N2","Риск локального рецидива","Не соответствует целям радикальности"]},
+    ],
+    event:{
+      id:"B",
+      title:"Событие B · Спор МДК по объёму ЛД",
+      text:"Как действуем?",
+      options:[
+        {id:"safety", label:"Отметить «страховки» (второе мнение/рефцентр)", delta:+10},
+        {id:"skip", label:"Идём как есть, без доп. верификации", delta:-5},
+      ]
+    }
+  },
+  3:{
+    title:"Шаг 3 · Поддержка (адъювант)",
+    hint:"Отметьте 2 чек‑стопа. Долгий тап — «почему?»",
+    kind:"check2",
+    need:2,
+    cards:[
+      {id:"adj-durva", title:"Продолжить поддержку дурвалумабом при переносимости", kind:"CORE", why:["Соотв. профилю и базе доказательств","Продлевает контроль заболевания","Поддерживает маршрут AEGEAN"]},
+      {id:"endo-monitor", title:"План эндокрин‑контроля (тиреоидные и пр.)", kind:"CORE", why:["Ранний менеджмент iRAE","Снижение риска отмен","Безопасность терапии"]},
+      {id:"stop-pcr", title:"Отменить при pCR", kind:"ЛОВУШКА", why:["pCR не значит конец терапии","Риск преждевременной отмены","Не соответствует протоколу"]},
+    ]
+  }
+};
+
+function qs(s, el=document){ return el.querySelector(s); }
+function qsa(s, el=document){ return Array.from(el.querySelectorAll(s)); }
+
+function updateInsets(){
+  const hdr = qs('#hdr'); const ftr = qs('#ftr'); const app = qs('#app');
+  const headH = hdr.getBoundingClientRect().height;
+  const footH = ftr.getBoundingClientRect().height;
+  app.style.setProperty('--headerH', headH + 'px');
+  app.style.setProperty('--footerH', footH + 'px');
+}
+window.addEventListener('resize', updateInsets);
+window.addEventListener('orientationchange', updateInsets);
+new ResizeObserver(updateInsets).observe(qs('#hdr'));
+new ResizeObserver(updateInsets).observe(qs('#ftr'));
+
+function render(){
+  const c = qs('#content'); c.innerHTML = '';
+  const st = steps[state.step];
+  const h = document.createElement('div'); h.className='h1'; h.textContent = st.title; c.appendChild(h);
+  const hint = document.createElement('div'); hint.className='hint'; hint.textContent = st.hint; c.appendChild(hint);
+  const cardsWrap = document.createElement('div'); cardsWrap.className='cards'; c.appendChild(cardsWrap);
+
+  st.cards.forEach(card => {
+    const el = document.createElement('div');
+    el.className='card'; el.dataset.id = card.id; el.dataset.kind = card.kind;
+    el.innerHTML = `<div class="tag">${card.kind}</div><div class="title">${card.title}</div>`;
+    if(state.selections[card.id]) el.classList.add('selected');
+
+    el.addEventListener('click', ()=>{ toggleSelect(card, el, st); updateNextAvailability(); });
+
+    let pressTimer;
+    el.addEventListener('touchstart', ()=>{ pressTimer = setTimeout(()=>{ showWhy(card); }, 520); }, {passive:true});
+    el.addEventListener('touchend', ()=>{ clearTimeout(pressTimer); });
+    el.addEventListener('mousedown', ()=>{ pressTimer = setTimeout(()=>{ showWhy(card); }, 520); });
+    el.addEventListener('mouseup', ()=>{ clearTimeout(pressTimer); });
+
+    cardsWrap.appendChild(el);
+  });
+
+  setupSwipe(c);
+  qs('#hint').textContent = st.hint;
+  const stepsEls = qsa('.step', qs('#stepper'));
+  stepsEls.forEach((e,i)=>{ if(i < state.step) e.classList.add('fill'); else e.classList.remove('fill'); });
+  updateNextAvailability();
+  if(state.step===4){ renderSnapshot(); }
+  updateInsets();
+}
+
+function toggleSelect(card, el, st){
+  if(st.kind==='single'){
+    qsa('.card').forEach(x=>{ x.classList.remove('selected'); delete state.selections[x.dataset.id]; });
+    el.classList.add('selected'); state.selections[card.id] = true;
+  }else if(st.kind==='check2'){
+    if(el.classList.contains('selected')){ el.classList.remove('selected'); delete state.selections[card.id]; }
+    else{
+      const selectedCore = Object.keys(state.selections).filter(id => state.selections[id] && steps[3].cards.find(c=>c.id===id)?.kind==='CORE').length;
+      if(selectedCore>=st.need && (card.kind==='CORE')){ toast("Можно только два чек‑стопа"); }
+      else{ el.classList.add('selected'); state.selections[card.id]=true; }
+    }
+  }else{
+    if(el.classList.contains('selected')){ el.classList.remove('selected'); delete state.selections[card.id]; }
+    else{ el.classList.add('selected'); state.selections[card.id]=true; }
+  }
+}
+
+function updateNextAvailability(){
+  const st = steps[state.step];
+  let ok=false;
+  if(st.kind==='single'){ ok = Object.keys(state.selections).length>=1; }
+  else if(st.kind==='check2'){
+    const cnt = Object.keys(state.selections).filter(id=>state.selections[id] && qs('.card[data-id="'+id+'"]').dataset.kind==='CORE').length;
+    ok = cnt>=st.need;
+  }else{
+    const coreIds = st.cards.filter(x=>x.kind==='CORE').map(x=>x.id);
+    ok = coreIds.every(id=>state.selections[id]);
+  }
+  qs('#nextBtn').disabled = !ok;
+}
+
+function showWhy(card){
+  qs('#modalTitle').textContent = 'Почему: ' + card.title;
+  const wb = qs('#whyBody'); wb.innerHTML='';
+  (card.why||["Аргумент 1","Аргумент 2","Аргумент 3"]).forEach(t=>{
+    const d = document.createElement('div'); d.textContent = "• " + t; wb.appendChild(d);
+  });
+  qs('#modal').classList.add('show');
+}
+function closeModal(){ qs('#modal').classList.remove('show'); }
+
+function setupSwipe(el){
+  let startX=null, startY=null;
+  el.addEventListener('touchstart', (e)=>{
+    const t = e.changedTouches[0]; startX = t.clientX; startY = t.clientY;
+  }, {passive:true});
+  el.addEventListener('touchend', (e)=>{
+    const t = e.changedTouches[0];
+    if(startX!==null){
+      const dx = t.clientX-startX; const dy = t.clientY-startY;
+      if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy) && dx<0){
+        if(!qs('#nextBtn').disabled){ nextStep(); }
+        else { toast("Отметьте необходимые CORE, чтобы продолжить"); }
+      }
+      startX=null; startY=null;
+    }
+  });
+}
+
+function toast(msg){
+  const el = qs('#toast'); el.textContent = msg; el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'), 1400);
+}
+
+function nextStep(){
+  scoreStep();
+  if(state.step===1){ showEvent(steps[1].event); return; }
+  if(state.step===2){ showEvent(steps[2].event); return; }
+  state.step++; state.selections={};
+  if(state.step<=3) render(); else renderSnapshot();
+}
+
+function scoreStep(){
+  const st = steps[state.step]; if(!st) return;
+  let delta=0;
+  if(state.step===1){
+    st.cards.forEach(card=>{
+      const sel = !!state.selections[card.id];
+      if(sel && card.kind==='CORE') delta+=5;
+      if(sel && (card.kind==='ЛИШНЕЕ' || card.kind==='ЛОВУШКА')) delta-=5;
+    });
+  }else if(state.step===2){
+    const selId = Object.keys(state.selections)[0];
+    if(selId==='lobectomy') delta+=15; else delta-=10;
+  }else if(state.step===3){
+    if(state.selections['adj-durva']) delta+=10; else delta-=10;
+    if(state.selections['endo-monitor']) delta+=10; else delta-=10;
+    if(state.selections['stop-pcr']) delta-=10;
+  }
+  state.score += delta;
+}
+
+function showEvent(ev){
+  if(!ev) { proceed(); return; }
+  const modal = qs('#modal'); const body = qs('#whyBody');
+  qs('#modalTitle').textContent = ev.title;
+  body.innerHTML = `<div style="grid-column:1/-1; font-size:15px; color:#e5e7eb">${ev.text}</div>`;
+  ev.options.forEach(opt=>{
+    const b = document.createElement('button');
+    b.className='btn'; b.style.marginRight='10px'; b.textContent = opt.label;
+    b.onclick = ()=>{ state.score += opt.delta; state.events[ev.id] = opt.id; closeModal(); proceed(); };
+    body.appendChild(b);
+  });
+  modal.classList.add('show');
+}
+function proceed(){ state.step++; state.selections={}; if(state.step<=3) render(); else renderSnapshot(); }
+
+function renderSnapshot(){
+  const c = qs('#content'); c.innerHTML = '<div class="h1">Маршрут собран · Route Snapshot</div>';
+  const wrap = document.createElement('div'); wrap.className='grid2'; c.appendChild(wrap);
+  const left = document.createElement('div'); left.className='box'; const right = document.createElement('div'); right.className='box'; wrap.appendChild(left); wrap.appendChild(right);
+  const evA = state.events['A']==='keep' ? 'Окно сдвинуто, стратегия сохранена' : 'Стратегия изменена';
+  const evB = state.events['B']==='safety' ? 'Страховки отмечены' : 'Без доп. верификации';
+  left.innerHTML = `
+    <div style="font-weight:800; margin-bottom:6px">Профиль</div>
+    <div class="small">м,62; аденокарцинома; cT2bN2M0; EGFR/ALK−; PD-L1 20%; ECOG1; DLCO 58%</div>
+    <hr style="border:none; border-top:1px solid rgba(255,255,255,.08); margin:12px 0">
+    <div style="font-weight:800; margin-bottom:6px">Маршрут</div>
+    <ol style="padding-left:18px; line-height:1.6">
+      <li>Неоэтап: рестейджинг · окно 2–6 недель · план iRAE</li>
+      <li>Операция: лобэктомия + полная медиастинальная диссекция</li>
+      <li>Адъювант: дурвалумаб · эндокрин‑контроль</li>
+    </ol>
+    <div class="small" style="margin-top:8px">События: ${evA} · ${evB}</div>
+  `;
+  right.innerHTML = `
+    <div style="font-weight:800; margin-bottom:6px">Очки блока</div>
+    <div class="score">${state.score}</div>
+    <div class="small">Макс. ориентир ~60–70 за чистое прохождение</div>
+    <hr style="border:none; border-top:1px solid rgba(255,255,255,.08); margin:12px 0">
+    <div style="font-weight:800; margin-bottom:6px">QR</div>
+    <div class="small">Здесь будет QR для сохранения маршрута (заглушка)</div>
+    <div style="width:140px; height:140px; background: conic-gradient(var(--accent1), var(--accent2), var(--accent3)); border-radius:12px; opacity:.9"></div>
+  `;
+  qs('#nextBtn').style.display='none';
+  qs('#hint').textContent='Маршрут собран. Обновите страницу, чтобы пройти заново.';
+  updateInsets();
+}
+
+document.getElementById('nextBtn').addEventListener('click', nextStep);
+render();
+</script>
+</body>
+</html>
